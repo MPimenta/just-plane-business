@@ -1,0 +1,51 @@
+rules_version = '2';
+// Flight Works Performance Dashboard: Firestore security rules.
+// Paste into Firebase console -> Firestore Database -> Rules, then Publish.
+// Replace the e-mail address(es) in isFacilitator() with the Google accounts allowed to run sessions.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function isFacilitator() {
+      return signedIn() && request.auth.token.email_verified == true
+        && request.auth.token.email in ['facilitator@example.com'];
+    }
+    function session(sid) { return get(/databases/$(db)/documents/sessions/$(sid)).data; }
+    function isLive(sid) { return session(sid).status == 'live'; }
+
+    // Join codes: 4 letters -> session id. Anyone signed in may look one up, never list them.
+    match /codes/{code} {
+      allow get: if signedIn();
+      allow create, update: if isFacilitator();
+    }
+
+    // Each device writes a server timestamp here once, to line its clock up with the others.
+    match /clock/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /sessions/{sid} {
+      allow get: if isFacilitator() || (signedIn() && resource.data.status == 'live');
+      allow list, create, update, delete: if isFacilitator();
+
+      // A Time Keeper claims one factory for this device.
+      match /keepers/{uid} {
+        allow read: if isFacilitator() || (signedIn() && request.auth.uid == uid);
+        allow create, update: if isFacilitator()
+          || (signedIn() && request.auth.uid == uid && isLive(sid)
+              && request.resource.data.f is int && request.resource.data.f >= 0
+              && request.resource.data.f < session(sid).factories.size());
+      }
+
+      // One document per factory and round: {f, r, planes[], solo, audit, forecast}.
+      match /cells/{cid} {
+        allow read: if isFacilitator() || (signedIn() && isLive(sid));
+        allow delete: if isFacilitator();
+        allow create, update: if isFacilitator()
+          || (signedIn() && isLive(sid)
+              && request.resource.data.f == get(/databases/$(db)/documents/sessions/$(sid)/keepers/$(request.auth.uid)).data.f
+              && cid == string(request.resource.data.f) + '_' + string(request.resource.data.r)
+              && request.resource.data.planes is list && request.resource.data.planes.size() <= 200);
+      }
+    }
+  }
+}
