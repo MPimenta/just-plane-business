@@ -122,6 +122,26 @@ textarea{width:100%;min-height:110px;border:1px solid var(--line);background:var
 .stop .btn{color:#FBF3E1}
 @media (max-width:640px){.dial{font-size:2rem}.brand img{height:44px}.rcard{grid-template-columns:1fr}.rcard .rn{text-align:left}}
 @media (prefers-reduced-motion:no-preference){.stop h1{animation:pulse 1s ease-in-out 3}@keyframes pulse{50%{transform:scale(1.05)}}}
+
+/* Live sessions (phones + projector) */
+.cloudpill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 10px;font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;border:2px solid rgba(246,235,211,.45);color:var(--on-dark);background:transparent;cursor:pointer;text-decoration:none}
+.cloudpill.live{background:var(--mustard);border-color:var(--mustard);color:#2B221D}
+.cloudpill.closed{background:var(--red);border-color:var(--red);color:#FBF3E1}
+.joincode{font-family:var(--font-card);font-weight:700;font-size:clamp(2.6rem,9vw,5rem);letter-spacing:.2em;line-height:1}
+.qr{width:180px;height:180px;background:#fff;border-radius:6px;padding:4px}
+.qr svg{width:100%;height:100%;display:block}
+.joinscreen{position:fixed;inset:0;z-index:19;display:grid;place-items:center;background:var(--teal-deep);color:var(--on-dark);text-align:center;padding:24px}
+.joinscreen .qr{width:min(60vh,70vw);height:min(60vh,70vw)}
+.joinscreen .joincode{font-size:clamp(3rem,12vw,8rem)}
+.joinscreen .btn{color:var(--on-dark)}
+.err{border:2px solid var(--red);border-radius:8px;padding:10px 14px;background:var(--card)}
+a.btn{color:inherit;text-decoration:none;display:inline-block}
+.bigbtn{font-size:1.25rem;padding:16px 18px;border-radius:10px;width:100%}
+.floorlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.floorlist .btn{padding:12px;font-size:1.05rem}
+body.phone nav.tabs,body.phone .roundsel,body.phone #startBtn,body.phone #resetBtn{display:none}
+body.phone .brand img{height:40px}
+body.phone .brand .co{display:none}
 </style>
 </head>
 <body>
@@ -138,6 +158,7 @@ textarea{width:100%;min-height:110px;border:1px solid var(--line);background:var
       <div class="dial num" id="dial" aria-live="off">0:00<small>of 4:00</small></div>
       <button class="btn solid" id="startBtn" type="button">Start</button>
       <button class="btn" id="resetBtn" type="button">Reset</button>
+      <span id="cloudPill"></span>
     </div>
   </div>
 </header>
@@ -145,6 +166,9 @@ textarea{width:100%;min-height:110px;border:1px solid var(--line);background:var
 
 <div class="wrap"><main id="main"></main></div>
 <div class="stop" id="stop" hidden><div><h1>STOP EVERYTHING</h1><p>Hands off the planes. Time Keepers, to the dashboard.</p><button class="btn" id="stopOk" type="button">Enter the times</button></div></div>
+<div class="joinscreen" id="joinScreen" hidden></div>
+<script src="firebase-config.js"></script>
+<script src="cloud.js"></script>
 
 <script>
 (()=>{
@@ -164,14 +188,14 @@ const CRITERIA=[
  ["Station 3 · Wings","Wings the same size against the Prototype; wing edges aligned with the bottom of the body."],
  ["Station 4 · Finishing","Creases sharp; wings level; plane number on a wing."]
 ];
-const TABS=[["scoreboard","Scoreboard"],["timekeeper","Time Keeper"],["compare","Compare rounds"],["rounds","Rounds"],["setup","Setup"]];
+const TABS=[["scoreboard","Scoreboard"],["timekeeper","Time Keeper"],["compare","Compare rounds"],["rounds","Rounds"],["setup","Setup"],["sessions","Live sessions"]];
 
 /* ---------- state ---------- */
 function blank(){return{example:false,factories:["Alpha","Bravo","Charlie","Delta"],durations:[240,240,240,240,240,240],orders:40,expediteAt:120,vocab:"auto",round:1,clock:{running:false,startedAt:0,elapsed:0},data:{},entryFactory:0,entryRound:1,selFactory:0,cmpA:1,cmpB:4}}
 function cell(s,f,r){const k=f+"|"+r;return s.data[k]||(s.data[k]={planes:[],solo:null,audit:null,forecast:null})}
 let S=load();
 function load(){try{const t=localStorage.getItem(KEY);if(t){const o=JSON.parse(t);return Object.assign(blank(),o)}}catch(e){}return example()}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function save(){if(CL.sid){pushCloud();return}try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 /* example data: seeded generator with a slow Station 3 */
 function example(){
@@ -273,7 +297,7 @@ function bars(r){
 function labels(){return kanban()?
  {acc:"Throughput",wip:"WIP",cyc:"Cycle time",l5:"Cycle time, last 5",age:"WIP age",lead:"Lead time",rej:"Rejects",flow:"Flow efficiency",little:"Little's Law: avg WIP ÷ throughput"}:
  {acc:"Delivered",wip:"Still on the floor",cyc:"Average build time",l5:"Latest build times",age:"Oldest plane on the floor",lead:"Customer wait",rej:"Sent back"}}
-function exampleBanner(){return S.example?`<div class="banner"><span><span class="pill warm">Example data</span> These numbers are invented so you can see the dashboard working.</span><button class="btn" type="button" data-act="clear">Clear and start a session</button></div>`:""}
+function exampleBanner(){if(CL.sid)return liveBanner();return S.example?`<div class="banner"><span><span class="pill warm">Example data</span> These numbers are invented so you can see the dashboard working.</span><button class="btn" type="button" data-act="clear">Clear and start a session</button></div>`:""}
 function roundHead(r){const R=ROUNDS[r];return`<div class="roundhead"><h2>Round ${r}</h2><span class="rname">${esc(R.name)}</span><span class="muted">“${esc(R.slogan)}”</span>${kanban()?'<span class="pill">Kanban words on</span>':''}</div>`}
 
 function vScoreboard(){
@@ -307,8 +331,10 @@ function vTimekeeper(){
   const extra=r===0?`<label>Solo flight (m:ss or seconds)<input id="solo" value="${c.solo==null?"":mmss(c.solo)}" placeholder="0:45"></label>`
    :(r===1||r===2)?`<label>Audit: failed out of 5 checked<input id="audit" type="number" min="0" max="5" value="${c.audit??""}" placeholder="0"></label>`
    :r===5?`<label>Forecast (accepted planes)<input id="forecast" type="number" min="0" value="${c.forecast??""}" placeholder="12"></label>`:"";
-  return exampleBanner()+`<div class="row" style="justify-content:space-between"><h2>Time Keeper</h2><span class="note">Pick your factory, then copy your sheet. Times are from the big clock.</span></div>
-  <div class="panel" style="display:grid;gap:12px"><div class="chips" role="group" aria-label="Factory">${S.factories.map((f,i)=>`<button class="chip" type="button" data-ef="${i}" aria-pressed="${i===fi}">${esc(f)}</button>`).join("")}</div>
+  const tk=CL.role==="tk";
+  return exampleBanner()+`<div class="row" style="justify-content:space-between"><h2>Time Keeper${tk?" · "+esc(S.factories[fi]):""}</h2><span class="note">${tk?"Times come from the facilitator's clock.":"Pick your factory, then copy your sheet. Times are from the big clock."}</span></div>
+  ${tk&&running&&r>0?stampPanel(c):""}
+  <div class="panel" style="display:grid;gap:12px">${tk?`<div class="row"><span class="note">Wrong factory?</span><a class="btn" href="#join">Change</a></div>`:`<div class="chips" role="group" aria-label="Factory">${S.factories.map((f,i)=>`<button class="chip" type="button" data-ef="${i}" aria-pressed="${i===fi}">${esc(f)}</button>`).join("")}</div>`}
   <div class="fields"><label>Round<select id="eround">${ROUNDS.map(R=>`<option value="${R.n}" ${R.n===r?"selected":""}>Round ${R.n} · ${esc(R.name)}</option>`).join("")}</select></label>${extra}</div></div>
   ${r===0?"":`<div class="timecard"><div class="tc-head"><span>Time card · ${esc(S.factories[fi])} · Round ${r}</span><span>${c.planes.length} planes · round ${mmss(D)}</span></div>
   <div class="tablewrap"><table><thead><tr><th>Plane #</th><th>Started</th><th>Done</th><th>Rejected</th>${r===5?"<th>Jet ★</th>":""}<th></th></tr></thead><tbody>${c.planes.map(prow).join("")||`<tr><td colspan="6" class="note" style="text-align:center">No planes yet. Add a row, paste your sheet below, or press “Started now” during the round.</td></tr>`}</tbody></table></div>
@@ -343,10 +369,194 @@ function vSetup(){
   <div class="panel" style="display:grid;gap:12px"><h3>Round length</h3><div class="fields">${ROUNDS.map(R=>`<label>Round ${R.n}<input id="dur-${R.n}" data-dur="${R.n}" value="${mmss(dur(R.n))}"></label>`).join("")}</div>
   <div class="fields"><label>Orders in the book<input id="orders" type="number" min="10" value="${S.orders}"></label><label>Chairman's jet arrives at<input id="expAt" value="${mmss(S.expediteAt)}"></label>
   <label>Kanban words<select id="vocab"><option value="auto" ${S.vocab==="auto"?"selected":""}>From Round 4 (the reveal)</option><option value="on" ${S.vocab==="on"?"selected":""}>Always</option><option value="off" ${S.vocab==="off"?"selected":""}>Never</option></select></label></div></div>
-  <div class="panel" style="display:grid;gap:12px"><h3>Session data</h3><p class="note">Data is kept in this browser only. Copy it out to keep a record or move it to another computer.</p>
-  <div class="row"><button class="btn" type="button" data-act="copy">Copy session data</button><button class="btn" type="button" data-act="loadex">Load example data</button>${confirmClear?`<button class="btn solid" type="button" data-act="clearyes">Yes, clear everything</button><button class="btn" type="button" data-act="clearno">Keep it</button>`:`<button class="btn" type="button" data-act="clear">Clear all data</button>`}</div>
+  <div class="panel" style="display:grid;gap:12px"><h3>Session data</h3><p class="note">${CL.sid?"This is a live session: data is stored online and shared with the Time Keepers' phones. Clearing it here clears it for everyone.":"Data is kept in this browser only. Copy it out to keep a record or move it to another computer."}</p>
+  <div class="row"><button class="btn" type="button" data-act="copy">Copy session data</button>${CL.sid?"":`<button class="btn" type="button" data-act="loadex">Load example data</button>`}${confirmClear?`<button class="btn solid" type="button" data-act="clearyes">Yes, clear everything</button><button class="btn" type="button" data-act="clearno">Keep it</button>`:`<button class="btn" type="button" data-act="clear">Clear all data</button>`}</div>
   <textarea id="importBox" placeholder="Paste session data here to load it" aria-label="Session data to import"></textarea><div class="row"><button class="btn" type="button" data-act="import">Load pasted data</button><span class="note" id="msg" role="status"></span></div></div>`;
 }
+
+/* ---------- live sessions (Firebase; optional) ---------- */
+// Without firebase-config.js settings, everything below stays idle and the dashboard is local-only.
+const CLOUD=window.JPBCloud||null,CKEY="jpb-cloud-v1";
+const CL={ok:false,role:null,sid:null,code:null,f:null,status:null,name:"",user:null,unsub:null,synced:{meta:"",cells:{}},pending:false,err:"",msg:"",joinCode:"",sessions:null,hist:{},histRows:null,busy:false,showJoin:false,booted:false};
+const META=["factories","durations","orders","expediteAt","vocab","round"];
+try{CL.ok=!!(CLOUD&&CLOUD.init(window.JPB_FIREBASE_CONFIG,{emulator:window.JPB_EMULATOR||null}))}catch(e){CL.err="Firebase settings could not be loaded: "+(e&&e.message||e)}
+const isFac=()=>CL.user&&!CL.user.anon;
+function cloudKeep(){try{localStorage.setItem(CKEY,JSON.stringify({role:CL.role,sid:CL.sid,f:CL.f}))}catch(e){}}
+function cloudErr(e){const m=String(e&&(e.code||e.message)||e);
+  CL.err=/permission/i.test(m)?(CL.role==="tk"?"Not saved: the session is closed or this phone lost its factory. Tell the facilitator.":"Permission denied: is this Google account on the facilitator list in firestore.rules?"):"Connection problem: "+m;
+  laterRender()}
+function phoneMode(on){document.body.classList.toggle("phone",!!on)}
+
+/* data in and out: NaN (a time that didn't parse) is kept as text */
+const isEmptyCell=c=>!c||(!(c.planes&&c.planes.length)&&c.solo==null&&c.audit==null&&c.forecast==null);
+function cellOut(c){return{planes:(c.planes||[]).map(p=>{const o={n:p.n??null,s:p.s==null||isNaN(p.s)?null:p.s,d:p.d==null||isNaN(p.d)?null:p.d,r:p.r||0,x:!!p.x};
+    if(p.s!=null&&isNaN(p.s))o.bad_s=String(p.raw_s||"");if(p.d!=null&&isNaN(p.d))o.bad_d=String(p.raw_d||"");return o}),
+  solo:c.solo??null,audit:c.audit??null,forecast:c.forecast??null}}
+function cellIn(d){return{planes:(d.planes||[]).map(p=>{const o={n:p.n,s:p.s,d:p.d,r:p.r||0,x:!!p.x};
+    if(p.bad_s!=null){o.s=NaN;o.raw_s=p.bad_s}if(p.bad_d!=null){o.d=NaN;o.raw_d=p.bad_d}return o}),
+  solo:d.solo??null,audit:d.audit??null,forecast:d.forecast??null}}
+const cellJSON=c=>isEmptyCell(c)?"":JSON.stringify(cellOut(c));
+function metaOut(){const m={};META.forEach(k=>m[k]=S[k]);const c=S.clock;
+  m.clock={running:!!c.running,elapsed:Math.round((c.elapsed||0)*1000)/1000,startedAt:c.running?Math.round(c.startedAt+CLOUD.getOffset()):0};return m}
+
+function pushCloud(){
+  if(!CL.sid)return;
+  if(CL.role==="fac"){const m=JSON.stringify(metaOut());if(m!==CL.synced.meta){CL.synced.meta=m;CLOUD.writeMeta(CL.sid,JSON.parse(m)).catch(cloudErr)}}
+  const keys=new Set([...Object.keys(S.data),...Object.keys(CL.synced.cells)]);
+  keys.forEach(k=>{const[f,r]=k.split("|").map(Number);if(CL.role==="tk"&&f!==CL.f)return;
+    const j=cellJSON(S.data[k]);if(j===(CL.synced.cells[k]||""))return;
+    CL.synced.cells[k]=j;const id=f+"_"+r;
+    if(!j){if(CL.role==="fac")CLOUD.deleteCell(CL.sid,id).catch(cloudErr);else CLOUD.writeCell(CL.sid,id,{f,r,...cellOut({})}).catch(cloudErr);return}
+    CLOUD.writeCell(CL.sid,id,{f,r,...JSON.parse(j)}).catch(cloudErr)});
+}
+function onMeta(m){
+  CL.status=m.status;CL.name=m.name||"";CL.code=m.code||null;
+  const prev=S.round;META.forEach(k=>{if(m[k]!==undefined)S[k]=m[k]});
+  const c=m.clock||{};S.clock={running:!!c.running,elapsed:c.elapsed||0,startedAt:c.running?c.startedAt-CLOUD.getOffset():0};
+  if(S.clock.running&&elapsed()<dur(S.round)){$("#stop").hidden=true}
+  CL.synced.meta=JSON.stringify(metaOut());
+  if(CL.role==="tk"){if(S.round!==prev)S.entryRound=S.round;if(CL.f!=null)S.entryFactory=CL.f}
+  laterRender();
+}
+function onCells(changes){
+  changes.forEach(ch=>{const[f,r]=ch.key.split("_").map(Number);const k=f+"|"+r;
+    if(ch.type==="removed"){delete S.data[k];delete CL.synced.cells[k];return}
+    const c=cellIn(ch.data);S.data[k]=c;CL.synced.cells[k]=cellJSON(c)});
+  laterRender();
+}
+const typing=()=>{const a=document.activeElement;return a&&a.closest&&a.closest("#main")&&a.matches("input,textarea,select")};
+function laterRender(){drawHeader();if(CL.showJoin)drawJoinScreen();if(typing()){CL.pending=true;return}render()}
+document.addEventListener("focusout",()=>setTimeout(()=>{if(CL.pending&&!typing()){CL.pending=false;render(true)}},0));
+
+async function openSession(sid,role,f){
+  if(CL.unsub)CL.unsub();
+  CL.role=role;CL.sid=sid;CL.f=f??null;CL.synced={meta:"",cells:{}};CL.err="";CL.status=null;
+  S=Object.assign(blank(),{factories:S.factories});S.data={};S.example=false;
+  if(role==="tk"&&f!=null)S.entryFactory=f;
+  try{await CLOUD.syncClock()}catch(e){cloudErr(e)}
+  CL.unsub=CLOUD.watchSession(sid,onMeta,onCells,cloudErr);cloudKeep();render();
+}
+function leaveSession(){
+  if(CL.unsub)CL.unsub();
+  Object.assign(CL,{unsub:null,role:null,sid:null,code:null,f:null,status:null,name:"",synced:{meta:"",cells:{}},err:"",showJoin:false});
+  cloudKeep();phoneMode(false);S=load();$("#joinScreen").hidden=true;
+}
+function cloudBoot(){
+  if(!CL.ok)return;
+  let saved=null;try{saved=JSON.parse(localStorage.getItem(CKEY)||"null")}catch(e){}
+  CLOUD.onUser(u=>{CL.user=u?CLOUD.me():null;
+    if(!CL.booted&&u){CL.booted=true;
+      if(saved&&saved.sid&&saved.role==="fac"&&!u.isAnonymous)openSession(saved.sid,"fac");
+      else if(saved&&saved.sid&&saved.role==="tk"&&saved.f!=null&&!location.hash.startsWith("#join")){phoneMode(true);openSession(saved.sid,"tk",saved.f).then(()=>{if(view!=="timekeeper"){location.hash="timekeeper"}})}}
+    if(view==="sessions"||view==="join")render();else drawHeader()});
+}
+function joinURL(code){return location.origin+location.pathname+"#join="+code}
+
+/* header pill */
+function cloudPill(){
+  if(!CL.sid)return CL.ok&&CL.role!=="tk"?`<a class="cloudpill" href="#sessions" title="Live sessions">This computer only</a>`:"";
+  const cls=CL.status==="live"?"live":"closed";
+  const who=CL.role==="tk"?esc(S.factories[CL.f]??""):"";
+  return CL.role==="fac"?`<button class="cloudpill ${cls}" type="button" data-cloud="showjoin" title="Show the join screen">${CL.status==="live"?"Live":"Closed"} · ${esc(CL.code||"…")}</button>`
+    :`<span class="cloudpill ${cls}">${CL.status==="live"?"Live":"Closed"} · ${who}</span>`;
+}
+function liveBanner(){
+  const e=CL.err?`<div class="err" role="alert">${esc(CL.err)}</div>`:"";
+  if(CL.role==="fac")return e+`<div class="banner"><span><span class="pill">${CL.status==="live"?"Live session":"Closed session"}</span> ${esc(CL.name)} · join code <strong class="num">${esc(CL.code||"…")}</strong></span><a class="btn" href="#sessions">Session</a></div>`;
+  return e;
+}
+
+/* Time Keeper phone: big buttons while the clock runs */
+function stampPanel(c){
+  const floor=c.planes.map((p,i)=>[p,i]).filter(([p])=>p.s!=null&&p.d==null);
+  return`<div class="panel" style="display:grid;gap:12px"><button class="btn solid bigbtn" type="button" data-act="stampstart">Started now (${mmss(elapsed())})</button>
+  ${floor.length?`<div><h3>Done now</h3><div class="floorlist">${floor.map(([p,i])=>`<button class="btn" type="button" data-stampdone="${i}">Plane ${esc(p.n??"")} done</button>`).join("")}</div></div>`:`<p class="note">Tap “Started now” when Station 1 calls out a new plane.</p>`}
+  ${S.entryRound>=3&&c.planes.length?`<div><h3>Rejected by the Inspector</h3><div class="floorlist">${c.planes.map((p,i)=>`<button class="btn" type="button" data-cloud="reject" data-i2="${i}">Plane ${esc(p.n??"")} ✕${p.r?" ("+p.r+")":""}</button>`).join("")}</div></div>`:""}</div>`;
+}
+
+/* join flow (phones) */
+function vJoin(){
+  if(!CL.ok)return`<h2>Join a session</h2><div class="panel"><p>This dashboard is not set up for phones yet. The facilitator needs to add the Firebase settings (see the README).</p></div>`;
+  const e=CL.err?`<div class="err" role="alert">${esc(CL.err)}</div>`:"";
+  if(!CL.sid||CL.role!=="tk")return`<h2>Join as Time Keeper</h2>${e}<div class="panel" style="display:grid;gap:12px"><p>Type the 4-letter code on the projector.</p>
+    <label>Session code<input id="joinCode" class="num" autocapitalize="characters" autocomplete="off" maxlength="4" value="${esc(CL.joinCode||"")}" style="font-size:2rem;letter-spacing:.3em;text-transform:uppercase;max-width:8ch"></label>
+    <button class="btn solid bigbtn" type="button" data-cloud="join" ${CL.busy?"disabled":""}>${CL.busy?"Joining…":"Join"}</button></div>`;
+  return`<h2>Which factory are you?</h2>${e}<div class="panel" style="display:grid;gap:10px">${S.factories.map((f,i)=>`<button class="btn bigbtn" type="button" data-cloud="pickf" data-f="${i}" aria-pressed="${i===CL.f}">${esc(f)}</button>`).join("")}
+    <p class="note">${esc(CL.name)} · code ${esc(CL.code||"")}</p><button class="btn" type="button" data-cloud="leave">Leave this session</button></div>`;
+}
+
+/* facilitator: sessions, join screen, history, export */
+function vSessions(){
+  if(!CL.ok)return`<h2>Live sessions</h2>${CL.err?`<div class="err">${esc(CL.err)}</div>`:""}<div class="panel"><p>Live sessions are off: this copy has no Firebase settings, so data stays on this computer. To let Time Keepers type on their phones, add the settings to <code>firebase-config.js</code> (see the README).</p></div>`;
+  const e=CL.err?`<div class="err" role="alert">${esc(CL.err)}</div>`:"";
+  if(!isFac())return`<h2>Live sessions</h2>${e}<div class="panel" style="display:grid;gap:12px"><p>Sign in with the facilitator's Google account to start a live session, see past sessions and export them.</p><div class="row"><button class="btn solid" type="button" data-cloud="signin">Sign in with Google</button></div></div>`;
+  const cur=CL.sid&&CL.role==="fac"?`<div class="panel" style="display:grid;gap:12px"><h3>This session · ${esc(CL.name)}</h3>
+    <div class="row" style="align-items:center;gap:20px"><div class="qr" aria-hidden="true">${CL.code?CLOUD.qrSvg(joinURL(CL.code)):""}</div><div><div class="note">Time Keepers open</div><div><strong>${esc(joinURL(CL.code||"").replace(/#join=.*/,""))}</strong></div><div class="note" style="margin-top:6px">and type the code</div><div class="joincode">${esc(CL.code||"…")}</div><div class="note">Status: ${CL.status==="live"?"live, phones can write":"closed, read-only"}</div></div></div>
+    <div class="row"><button class="btn solid" type="button" data-cloud="showjoin">Show join screen</button>${CL.status==="live"?`<button class="btn" type="button" data-cloud="close">Close session</button>`:`<button class="btn" type="button" data-cloud="reopen">Reopen</button>`}<button class="btn" type="button" data-cloud="exjson" data-sid="${esc(CL.sid)}">Export JSON</button><button class="btn" type="button" data-cloud="excsv" data-sid="${esc(CL.sid)}">Export CSV</button><button class="btn" type="button" data-cloud="leave">Back to this computer only</button></div></div>`
+   :`<div class="panel" style="display:grid;gap:12px"><h3>New live session</h3><p class="note">Uses the factories and round lengths from Setup. Time Keepers join with a 4-letter code.</p>
+    <div class="fields"><label>Name<input id="sessName" value="${esc("Workshop "+new Date().toISOString().slice(0,10))}"></label><label>Place<input id="sessPlace" placeholder="Lisbon office"></label></div>
+    <div class="row"><button class="btn solid" type="button" data-cloud="create" ${CL.busy?"disabled":""}>${CL.busy?"Starting…":"Start a live session"}</button></div></div>`;
+  const list=CL.sessions==null?`<p class="note">Loading…</p>`:!CL.sessions.length?`<p class="note">No sessions yet.</p>`
+   :`<div class="tablewrap"><table><thead><tr><th>Compare</th><th>Date</th><th>Name</th><th>Place</th><th>Code</th><th>Status</th><th></th></tr></thead><tbody>${CL.sessions.map(x=>`<tr><td><input type="checkbox" data-hist="${esc(x.sid)}" ${CL.hist[x.sid]?"checked":""} aria-label="Compare ${esc(x.name||"")}"></td><td>${esc(new Date(x.createdAt||0).toISOString().slice(0,10))}</td><td>${esc(x.name||"")}</td><td>${esc(x.place||"")}</td><td class="num">${esc(x.code||"")}</td><td>${esc(x.status||"")}</td>
+     <td><div class="row" style="flex-wrap:nowrap">${x.sid===CL.sid?`<span class="note">open</span>`:`<button class="btn" type="button" data-cloud="open" data-sid="${esc(x.sid)}">Open</button>`}<button class="btn" type="button" data-cloud="exjson" data-sid="${esc(x.sid)}">JSON</button><button class="btn" type="button" data-cloud="excsv" data-sid="${esc(x.sid)}">CSV</button></div></td></tr>`).join("")}</tbody></table></div>
+     <div class="row" style="margin-top:8px"><button class="btn" type="button" data-cloud="hist">Compare the ticked sessions</button><button class="btn" type="button" data-cloud="refresh">Refresh</button></div>`;
+  const hist=CL.histRows?`<div class="panel tablewrap"><h3>Round 1 (push) vs Round 4 (pull), per factory</h3><table><thead><tr><th>Session</th><th>Factory</th><th>Accepted R1 → R4</th><th>WIP at STOP R1 → R4</th><th>Avg cycle time R1 → R4</th></tr></thead><tbody>${CL.histRows.map(h=>`<tr><td>${esc(h.session)}</td><td>${esc(h.factory)}</td><td>${h.a1} → ${h.a4}</td><td>${h.w1} → ${h.w4}</td><td>${h.c1} → ${h.c4}</td></tr>`).join("")||`<tr><td colspan="5" class="note">No data in Rounds 1 or 4.</td></tr>`}</tbody></table></div>`:"";
+  return`<div class="row" style="justify-content:space-between"><h2>Live sessions</h2><span class="note">Signed in as ${esc(CL.user.email||"")} · <button class="btn" type="button" data-cloud="signout">Sign out</button></span></div>${e}${cur}<div class="panel"><h3>All sessions</h3>${list}</div>${hist}`;
+}
+function drawJoinScreen(){const j=$("#joinScreen");if(!CL.showJoin||!CL.code){j.hidden=true;return}
+  j.innerHTML=`<div style="display:grid;gap:16px;justify-items:center"><div class="sub" style="font-family:var(--font-script);font-size:2rem;color:var(--mustard)">Time Keepers, clock in</div><div class="qr">${CLOUD.qrSvg(joinURL(CL.code))}</div><div>${esc(joinURL(CL.code).replace(/#join=.*/,""))}</div><div class="joincode">${esc(CL.code)}</div><button class="btn" type="button" data-cloud="hidejoin">Back to the dashboard</button></div>`;j.hidden=false}
+function download(name,text,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+function stateFrom(meta,cells){const s=Object.assign(blank(),{factories:meta.factories||[],durations:meta.durations||blank().durations,orders:meta.orders||40,expediteAt:meta.expediteAt??120,vocab:meta.vocab||"auto",round:4});cells.forEach(c=>{const[f,r]=c.key.split("_");s.data[f+"|"+r]=cellIn(c.data)});return s}
+async function exportSession(sid,kind){
+  const{meta,cells}=await CLOUD.loadSession(sid);const base=(meta.name||"session").replace(/[^\w-]+/g,"-")+"-"+new Date(meta.createdAt||0).toISOString().slice(0,10);
+  if(kind==="json"){download(base+".json",JSON.stringify({meta,cells},null,2),"application/json");return}
+  const rows=[["session","date","factory","round","plane","started_s","done_s","cycle_s","rejected","chairmans_jet","solo_s","audit_failed","forecast"]];
+  cells.sort((a,b)=>a.data.f-b.data.f||a.data.r-b.data.r).forEach(c=>{const d=c.data,fn=(meta.factories||[])[d.f]??("Factory "+(d.f+1)),date=new Date(meta.createdAt||0).toISOString().slice(0,10);
+    const extra=[d.solo??"",d.audit??"",d.forecast??""];
+    if(!(d.planes||[]).length)rows.push([meta.name,date,fn,d.r,"","","","","","",...extra]);
+    (d.planes||[]).forEach(p=>rows.push([meta.name,date,fn,d.r,p.n??"",p.s??"",p.d??"",p.s!=null&&p.d!=null?p.d-p.s:"",p.r||0,p.x?1:0,...extra]))});
+  download(base+".csv",rows.map(r=>r.map(v=>{v=String(v??"");return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(",")).join("\n"),"text/csv")}
+async function compareSessions(){
+  const ids=Object.keys(CL.hist).filter(k=>CL.hist[k]);const out=[];const keep=S;
+  try{for(const sid of ids){const{meta,cells}=await CLOUD.loadSession(sid);S=stateFrom(meta,cells);
+    S.factories.forEach((fn,fi)=>{const a=metrics(fi,1),b=metrics(fi,4);if(!a.hasData&&!b.hasData)return;
+      out.push({session:(meta.name||"")+" · "+new Date(meta.createdAt||0).toISOString().slice(0,10),factory:fn,a1:a.hasData?a.accepted:"–",a4:b.hasData?b.accepted:"–",w1:a.hasData?a.wip:"–",w4:b.hasData?b.wip:"–",c1:a.hasData?secs(a.cycle):"–",c4:b.hasData?secs(b.cycle):"–"})})}}
+  finally{S=keep}
+  CL.histRows=out;render();
+}
+async function refreshSessions(){CL.sessions=null;try{CL.sessions=await CLOUD.listSessions();CL.err=""}catch(e){CL.sessions=[];cloudErr(e)}if(view==="sessions")render()}
+
+function cloudClick(t,d){
+  const a=d.cloud;if(!a)return false;
+  const run=p=>{CL.busy=true;render();p.catch(cloudErr).finally(()=>{CL.busy=false;render()})};
+  switch(a){
+    case"signin":run(CLOUD.signInGoogle().then(()=>{CL.err="";return refreshSessions()}));break;
+    case"signout":leaveSession();run(CLOUD.logOut());break;
+    case"create":run((async()=>{const name=($("#sessName").value||"").trim()||"Workshop",place=($("#sessPlace").value||"").trim();
+      const{sid,code}=await CLOUD.createSession({name,place,factories:S.factories,durations:S.durations,orders:S.orders,expediteAt:S.expediteAt,vocab:S.vocab,round:0,clock:{running:false,elapsed:0,startedAt:0}});
+      await openSession(sid,"fac");CL.code=CL.code||code;CL.showJoin=true;drawJoinScreen();await refreshSessions()})());break;
+    case"open":run(openSession(d.sid,"fac").then(refreshSessions));break;
+    case"leave":leaveSession();if(view==="join"){CL.joinCode="";phoneMode(true)}render();if(isFac())refreshSessions();break;
+    case"close":run(CLOUD.setStatus(CL.sid,CL.code,"closed").then(refreshSessions));break;
+    case"reopen":run(CLOUD.setStatus(CL.sid,CL.code,"live").then(refreshSessions));break;
+    case"showjoin":CL.showJoin=true;drawJoinScreen();break;
+    case"hidejoin":CL.showJoin=false;drawJoinScreen();break;
+    case"exjson":run(exportSession(d.sid,"json"));break;
+    case"excsv":run(exportSession(d.sid,"csv"));break;
+    case"refresh":refreshSessions();break;
+    case"hist":run(compareSessions());break;
+    case"join":run((async()=>{const code=($("#joinCode").value||"").trim().toUpperCase();CL.joinCode=code;CL.err="";
+      await CLOUD.signInGuest();const hit=await CLOUD.resolveCode(code);
+      if(!hit){CL.err="No live session with code "+code+". Check the projector.";return}
+      await openSession(hit.sid,"tk",null)})());break;
+    case"pickf":run((async()=>{const f=+d.f;await CLOUD.claimFactory(CL.sid,f);CL.f=f;S.entryFactory=f;S.entryRound=S.round;cloudKeep();location.hash="timekeeper"})());break;
+    case"reject":{const p=cell(S,S.entryFactory,S.entryRound).planes[+d.i2];if(p){p.r=(p.r||0)+1;save();render()}break}
+  }
+  return true;
+}
+document.addEventListener("change",e=>{const t=e.target;if(t.dataset&&t.dataset.hist!=null){CL.hist[t.dataset.hist]=t.checked}});
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="joinCode"){e.preventDefault();const b=document.querySelector("[data-cloud=join]");b&&b.click()}});
+window.addEventListener("hashchange",()=>{if(view==="sessions"&&isFac()&&CL.sessions==null)refreshSessions()});
 
 /* ---------- clock ---------- */
 function elapsed(){const c=S.clock;return Math.min(dur(S.round),c.elapsed+(c.running?(Date.now()-c.startedAt)/1000:0))}
@@ -362,21 +572,24 @@ function drawHeader(){
   $("#roundsel").innerHTML=ROUNDS.map(R=>`<button type="button" data-round="${R.n}" aria-pressed="${R.n===S.round}" title="Round ${R.n}: ${esc(R.name)}">${R.n}</button>`).join("");
   $("#startBtn").textContent=S.clock.running?"Pause":(S.clock.elapsed>0&&S.clock.elapsed<dur(S.round)?"Resume":"Start");
   $("#tabs").innerHTML=TABS.map(t=>`<a href="#${t[0]}" ${t[0]===view?'aria-current="page"':""}>${t[1]}</a>`).join("");
+  $("#cloudPill").innerHTML=cloudPill();
 }
 function render(keepFocus){
   const f=document.activeElement&&document.activeElement.id;
   drawHeader();
-  const V={scoreboard:vScoreboard,timekeeper:vTimekeeper,compare:vCompare,rounds:vRounds,setup:vSetup}[view]||vScoreboard;
+  const V={scoreboard:vScoreboard,timekeeper:vTimekeeper,compare:vCompare,rounds:vRounds,setup:vSetup,sessions:vSessions,join:vJoin}[view]||vScoreboard;
   $("#main").innerHTML=V();tick();
   if(keepFocus&&f){const el=document.getElementById(f);if(el){el.focus();if(el.select&&el.type!=="checkbox")try{el.select()}catch(e){}}}
 }
-function route(){const h=location.hash.slice(1);view=TABS.some(t=>t[0]===h)?h:"scoreboard";confirmClear=false;render()}
+function route(){const h=location.hash.slice(1);if(h.startsWith("join")){view="join";const m=h.match(/^join=([A-Za-z]{4})/);if(m)CL.joinCode=m[1].toUpperCase();phoneMode(true)}else{view=TABS.some(t=>t[0]===h)?h:"scoreboard";if(CL.role==="tk"&&!["timekeeper","rounds"].includes(view))view="timekeeper"}confirmClear=false;render()}
 window.addEventListener("hashchange",route);
 
 /* ---------- events ---------- */
 function setRound(n){if(S.clock.running)return;S.round=n;S.entryRound=n;S.clock={running:false,startedAt:0,elapsed:0};save();render()}
 document.addEventListener("click",e=>{
   const t=e.target.closest("button");if(!t)return;const d=t.dataset;
+  if(cloudClick(t,d))return;
+  if(CL.role==="tk"&&(d.round!=null||t.id==="startBtn"||t.id==="resetBtn"))return;
   if(d.round!=null){setRound(+d.round);return}
   if(t.id==="startBtn"){const c=S.clock;if(c.running){c.elapsed=elapsed();c.running=false}else{if(c.elapsed>=dur(S.round))c.elapsed=0;c.startedAt=Date.now();c.running=true;S.entryRound=S.round}save();render();return}
   if(t.id==="resetBtn"){S.clock={running:false,startedAt:0,elapsed:0};save();render();return}
@@ -428,6 +641,7 @@ document.addEventListener("keydown",e=>{
     else{const el=document.getElementById({n:"ps",s:"pd"}[k]+"-"+i);el&&el.focus()}}
 });
 if(S.clock.running&&elapsed()>=dur(S.round)){S.clock.running=false;S.clock.elapsed=dur(S.round)}
+cloudBoot();
 route();
 })();
 </script>
