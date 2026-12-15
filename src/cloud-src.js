@@ -91,6 +91,19 @@ async function listSessions() {
   return qs.docs.map(d => ({ sid: d.id, ...plain(d.data()) }));
 }
 
+// Deletes a closed session: its planes, its Time Keeper claims, the session and its join code.
+// Claims and the code are removed only where firestore.rules allow it; leftovers hold no data.
+async function deleteSession(sid, code) {
+  const s = await getDoc(doc(db, "sessions", sid));
+  if (s.exists() && s.get("status") === "live") throw new Error("Close the session before deleting it.");
+  for (const sub of ["cells", "keepers"]) {
+    try { const qs = await getDocs(collection(db, "sessions", sid, sub)); await Promise.all(qs.docs.map(d => deleteDoc(d.ref))); }
+    catch (e) { if (sub === "cells") throw e; }
+  }
+  await deleteDoc(doc(db, "sessions", sid));
+  if (code) { try { await deleteDoc(doc(db, "codes", code)); } catch (e) { /* older rules: code stays, marked not live */ } }
+}
+
 async function setStatus(sid, code, status) {
   await updateDoc(doc(db, "sessions", sid), { status });
   if (code) await setDoc(doc(db, "codes", code), { sid, live: status === "live" });
@@ -131,6 +144,6 @@ function qrSvg(text, cell = 6) {
 
 window.JPBCloud = {
   init, ready, onUser, me, signInGoogle, signInTestFacilitator, signInGuest, logOut,
-  syncClock, serverNow, getOffset, createSession, resolveCode, listSessions, setStatus,
+  syncClock, serverNow, getOffset, createSession, resolveCode, listSessions, setStatus, deleteSession,
   watchSession, loadSession, writeMeta, writeCell, deleteCell, claimFactory, qrSvg
 };
