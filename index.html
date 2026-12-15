@@ -356,8 +356,7 @@ function vCompare(){
 }
 
 function vRounds(){
-  return`<h2>Rounds</h2><div class="rounds">${ROUNDS.map(R=>`<div class="rcard${R.n===S.round?" current":""}"><div class="rn">${R.n}</div><div><div class="rt">${esc(R.name)}</div><div class="muted">“${esc(R.slogan)}” · ${mmss(dur(R.n))}</div><p>${esc(R.rules)}</p></div></div>`).join("")}</div>
-  <h2>Quality criteria · CEO's Original Prototype™</h2><div class="criteria">${CRITERIA.map(c=>`<div class="crit"><strong>${esc(c[0])}</strong><br>${esc(c[1])}</div>`).join("")}</div>`;
+  return`<h2>Rounds</h2><div class="rounds">${ROUNDS.map(R=>`<div class="rcard${R.n===S.round?" current":""}"><div class="rn">${R.n}</div><div><div class="rt">${esc(R.name)}</div><div class="muted">“${esc(R.slogan)}” · ${mmss(dur(R.n))}</div><p>${esc(R.rules)}</p></div></div>`).join("")}</div>`;
 }
 
 function vSetup(){
@@ -375,7 +374,7 @@ function vSetup(){
 /* ---------- live sessions (Firebase; optional) ---------- */
 // Without firebase-config.js settings, everything below stays idle and the dashboard is local-only.
 const CLOUD=window.JPBCloud||null,CKEY="jpb-cloud-v1";
-const CL={ok:false,role:null,sid:null,code:null,f:null,status:null,name:"",user:null,unsub:null,synced:{meta:"",cells:{}},pending:false,err:"",msg:"",joinCode:"",sessions:null,hist:{},histRows:null,busy:false,showJoin:false,booted:false};
+const CL={ok:false,role:null,sid:null,code:null,f:null,status:null,name:"",user:null,unsub:null,synced:{meta:"",cells:{}},pending:false,err:"",msg:"",joinCode:"",sessions:null,hist:{},histRows:null,busy:false,showJoin:false,booted:false,confirmDel:null};
 const META=["factories","durations","orders","expediteAt","vocab","round"];
 try{CL.ok=!!(CLOUD&&CLOUD.init(window.JPB_FIREBASE_CONFIG,{emulator:window.JPB_EMULATOR||null}))}catch(e){CL.err="Firebase settings could not be loaded: "+(e&&e.message||e)}
 const isFac=()=>CL.user&&!CL.user.anon;
@@ -491,15 +490,16 @@ function vSessions(){
   const cur=CL.sid&&CL.role==="fac"?`<div class="panel" style="display:grid;gap:12px"><h3>This session · ${esc(CL.name)}</h3>
     <div class="row" style="align-items:center;gap:20px"><div class="qr" aria-hidden="true">${CL.code?CLOUD.qrSvg(joinURL(CL.code)):""}</div><div><div class="note">Time Keepers open</div><div><strong>${esc(joinURL(CL.code||"").replace(/#join=.*/,""))}</strong></div><div class="note" style="margin-top:6px">and type the code</div><div class="joincode">${esc(CL.code||"…")}</div><div class="note">Status: ${CL.status==="live"?"live, phones can write":"closed, read-only"}</div></div></div>
     <div class="row"><button class="btn solid" type="button" data-cloud="showjoin">Show join screen</button>${CL.status==="live"?`<button class="btn" type="button" data-cloud="close">Close session</button>`:`<button class="btn" type="button" data-cloud="reopen">Reopen</button>`}<button class="btn" type="button" data-cloud="exjson" data-sid="${esc(CL.sid)}">Export JSON</button><button class="btn" type="button" data-cloud="excsv" data-sid="${esc(CL.sid)}">Export CSV</button><button class="btn" type="button" data-cloud="leave">Back to this computer only</button></div></div>`
-   :`<div class="panel" style="display:grid;gap:12px"><h3>New live session</h3><p class="note">Uses the factories and round lengths from Setup. Time Keepers join with a 4-letter code.</p>
+   :"";
+  const create=`<div class="panel" style="display:grid;gap:12px"><h3>New live session</h3><p class="note">Uses the factories and round lengths from Setup. Time Keepers join with a 4-letter code.${CL.sid?" The session open now stays saved; this computer switches to the new one.":""}</p>
     <div class="fields"><label>Name<input id="sessName" value="${esc("Workshop "+new Date().toISOString().slice(0,10))}"></label><label>Place<input id="sessPlace" placeholder="Lisbon office"></label></div>
     <div class="row"><button class="btn solid" type="button" data-cloud="create" ${CL.busy?"disabled":""}>${CL.busy?"Starting…":"Start a live session"}</button></div></div>`;
   const list=CL.sessions==null?`<p class="note">Loading…</p>`:!CL.sessions.length?`<p class="note">No sessions yet.</p>`
    :`<div class="tablewrap"><table><thead><tr><th>Compare</th><th>Date</th><th>Name</th><th>Place</th><th>Code</th><th>Status</th><th></th></tr></thead><tbody>${CL.sessions.map(x=>`<tr><td><input type="checkbox" data-hist="${esc(x.sid)}" ${CL.hist[x.sid]?"checked":""} aria-label="Compare ${esc(x.name||"")}"></td><td>${esc(new Date(x.createdAt||0).toISOString().slice(0,10))}</td><td>${esc(x.name||"")}</td><td>${esc(x.place||"")}</td><td class="num">${esc(x.code||"")}</td><td>${esc(x.status||"")}</td>
-     <td><div class="row" style="flex-wrap:nowrap">${x.sid===CL.sid?`<span class="note">open</span>`:`<button class="btn" type="button" data-cloud="open" data-sid="${esc(x.sid)}">Open</button>`}<button class="btn" type="button" data-cloud="exjson" data-sid="${esc(x.sid)}">JSON</button><button class="btn" type="button" data-cloud="excsv" data-sid="${esc(x.sid)}">CSV</button></div></td></tr>`).join("")}</tbody></table></div>
+     <td><div class="row" style="flex-wrap:nowrap">${x.sid===CL.sid?`<span class="note">open</span>`:`<button class="btn" type="button" data-cloud="open" data-sid="${esc(x.sid)}">Open</button>`}<button class="btn" type="button" data-cloud="exjson" data-sid="${esc(x.sid)}">JSON</button><button class="btn" type="button" data-cloud="excsv" data-sid="${esc(x.sid)}">CSV</button>${x.status==="live"?"":CL.confirmDel===x.sid?`<button class="btn solid" type="button" data-cloud="delyes" data-sid="${esc(x.sid)}" data-code="${esc(x.code||"")}">Yes, delete</button><button class="btn" type="button" data-cloud="delno">Keep</button>`:`<button class="btn" type="button" data-cloud="del" data-sid="${esc(x.sid)}">Delete</button>`}</div></td></tr>`).join("")}</tbody></table></div>
      <div class="row" style="margin-top:8px"><button class="btn" type="button" data-cloud="hist">Compare the ticked sessions</button><button class="btn" type="button" data-cloud="refresh">Refresh</button></div>`;
   const hist=CL.histRows?`<div class="panel tablewrap"><h3>Round 1 (push) vs Round 3 (pull), per factory</h3><table><thead><tr><th>Session</th><th>Factory</th><th>Accepted R1 → R3</th><th>WIP at STOP R1 → R3</th><th>Avg cycle time R1 → R3</th></tr></thead><tbody>${CL.histRows.map(h=>`<tr><td>${esc(h.session)}</td><td>${esc(h.factory)}</td><td>${h.a1} → ${h.a4}</td><td>${h.w1} → ${h.w4}</td><td>${h.c1} → ${h.c4}</td></tr>`).join("")||`<tr><td colspan="5" class="note">No data in Rounds 1 or 3.</td></tr>`}</tbody></table></div>`:"";
-  return`<div class="row" style="justify-content:space-between"><h2>Live sessions</h2><span class="note">Signed in as ${esc(CL.user.email||"")} · <button class="btn" type="button" data-cloud="signout">Sign out</button></span></div>${e}${cur}<div class="panel"><h3>All sessions</h3>${list}</div>${hist}`;
+  return`<div class="row" style="justify-content:space-between"><h2>Live sessions</h2><span class="note">Signed in as ${esc(CL.user.email||"")} · <button class="btn" type="button" data-cloud="signout">Sign out</button></span></div>${e}${cur}${create}<div class="panel"><h3>All sessions</h3><p class="note">Close a session before deleting it. Deleting removes its planes for good: export it first if you want a record.</p>${list}</div>${hist}`;
 }
 function drawJoinScreen(){const j=$("#joinScreen");if(!CL.showJoin||!CL.code){j.hidden=true;return}
   j.innerHTML=`<div style="display:grid;gap:16px;justify-items:center"><div class="sub" style="font-family:var(--font-script);font-size:2rem;color:var(--mustard)">Time Keepers, clock in</div><div class="qr">${CLOUD.qrSvg(joinURL(CL.code))}</div><div>${esc(joinURL(CL.code).replace(/#join=.*/,""))}</div><div class="joincode">${esc(CL.code)}</div><button class="btn" type="button" data-cloud="hidejoin">Back to the dashboard</button></div>`;j.hidden=false}
@@ -542,6 +542,9 @@ function cloudClick(t,d){
     case"exjson":run(exportSession(d.sid,"json"));break;
     case"excsv":run(exportSession(d.sid,"csv"));break;
     case"refresh":refreshSessions();break;
+    case"del":CL.confirmDel=d.sid;render();break;
+    case"delno":CL.confirmDel=null;render();break;
+    case"delyes":{const sid=d.sid;CL.confirmDel=null;delete CL.hist[sid];if(sid===CL.sid)leaveSession();run(CLOUD.deleteSession(sid,d.code||null).then(refreshSessions));break}
     case"hist":run(compareSessions());break;
     case"join":run((async()=>{const code=($("#joinCode").value||"").trim().toUpperCase();CL.joinCode=code;CL.err="";
       await CLOUD.signInGuest();const hit=await CLOUD.resolveCode(code);

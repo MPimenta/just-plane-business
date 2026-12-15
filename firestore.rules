@@ -15,7 +15,7 @@ service cloud.firestore {
     // Join codes: 4 letters -> session id. Anyone signed in may look one up, never list them.
     match /codes/{code} {
       allow get: if signedIn();
-      allow create, update: if isFacilitator();
+      allow create, update, delete: if isFacilitator();
     }
 
     // Each device writes a server timestamp here once, to line its clock up with the others.
@@ -30,6 +30,7 @@ service cloud.firestore {
       // A Time Keeper claims one factory for this device.
       match /keepers/{uid} {
         allow read: if isFacilitator() || (signedIn() && request.auth.uid == uid);
+      allow delete: if isFacilitator();
         allow create, update: if isFacilitator()
           || (signedIn() && request.auth.uid == uid && isLive(sid)
               && request.resource.data.f is int && request.resource.data.f >= 0
