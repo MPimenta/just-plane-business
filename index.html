@@ -173,14 +173,13 @@ body.phone .brand .co{display:none}
 <script>
 (()=>{
 "use strict";
-const KEY="jpb-dashboard-v1";
+const KEY="jpb-dashboard-v2"; // v2: 0 + 4 rounds (D30)
 const ROUNDS=[
  {n:0,name:"Induction",slogan:"Welcome aboard.",rules:"Practise your fold. Then the solo flight: one plane through all four stations with nothing else going on. Time it from start to finish and enter it as the factory's solo flight time.",scored:false},
  {n:1,name:"Maximum Productivity",slogan:"Nobody should ever be idle.",rules:"The moment your hands are free, start the next one. Put finished work on the next station's pile. No inspection: everything finished counts."},
- {n:2,name:"Continuous Improvement™",slogan:"The solution is obvious: people optimisation.",rules:"Two-minute retrospective first: swap stations, change seats, practise. The production system stays the same: everyone keeps busy, no limits."},
- {n:3,name:"Quality Excellence Initiative",slogan:"Inconveniently, aircraft must be aircraft.",rules:"Before the round the Group Director of Aviation Quality Excellence checks 5 finished planes per factory from Rounds 1 and 2. During the round every plane is inspected against the CEO's Original Prototype™. A rejected plane goes back to the station whose criterion failed."},
- {n:4,name:"Pull",slogan:"An experiment the factory agrees to run.",rules:"Never hand a plane forward: the next station takes one when it is free. At most one plane waits in front of each station. If that place is taken, you stop, even if you are bored. A rejected plane is worked before anything new and counts as the one waiting. No helping other stations."},
- {n:5,name:"Improve the System",slogan:"You understand the production system. Improve it.",rules:"Four minutes of planning: forecast your accepted planes, then agree up to three policies. Same plane, same criteria, same four minutes, four stations, nothing folded before 0:00. Optional: at 2:00 one factory receives the Chairman's personal jet, which jumps every queue."}
+ {n:2,name:"Continuous Quality Improvement™",slogan:"The solution is obvious: people optimisation. Also, aircraft must be aircraft.",rules:"Two-minute retrospective first: swap stations, change seats, practise. Then the Group Director of Aviation Quality Excellence checks 5 finished planes per factory from Round 1. During the round every plane is inspected against the CEO's Original Prototype™; a rejected plane goes back to the station whose criterion failed. Still: everyone keeps busy, no limits."},
+ {n:3,name:"Pull",slogan:"An experiment the factory agrees to run.",rules:"Never hand a plane forward: the next station takes one when it is free. At most one plane waits in front of each station. If that place is taken, you stop, even if you are bored. A rejected plane is worked before anything new and counts as the one waiting. No helping other stations."},
+ {n:4,name:"Improve the System",slogan:"You understand the production system. Improve it.",rules:"Four minutes of planning: forecast your accepted planes, then agree up to three policies. Same plane, same criteria, same four minutes, four stations, nothing folded before 0:00. Optional: at 2:00 one factory receives the Chairman's personal jet, which jumps every queue."}
 ];
 const CRITERIA=[
  ["Station 1 · Fuselage","Centre crease straight; both corners meet on it."],
@@ -191,7 +190,7 @@ const CRITERIA=[
 const TABS=[["scoreboard","Scoreboard"],["timekeeper","Time Keeper"],["compare","Compare rounds"],["rounds","Rounds"],["setup","Setup"],["sessions","Live sessions"]];
 
 /* ---------- state ---------- */
-function blank(){return{example:false,factories:["Alpha","Bravo","Charlie","Delta"],durations:[240,240,240,240,240,240],orders:40,expediteAt:120,vocab:"auto",round:1,clock:{running:false,startedAt:0,elapsed:0},data:{},entryFactory:0,entryRound:1,selFactory:0,cmpA:1,cmpB:4}}
+function blank(){return{example:false,factories:["Alpha","Bravo","Charlie","Delta"],durations:[240,240,240,240,240],orders:40,expediteAt:120,vocab:"auto",round:1,clock:{running:false,startedAt:0,elapsed:0},data:{},entryFactory:0,entryRound:1,selFactory:0,cmpA:1,cmpB:3}}
 function cell(s,f,r){const k=f+"|"+r;return s.data[k]||(s.data[k]={planes:[],solo:null,audit:null,forecast:null})}
 let S=load();
 function load(){try{const t=localStorage.getItem(KEY);if(t){const o=JSON.parse(t);return Object.assign(blank(),o)}}catch(e){}return example()}
@@ -199,7 +198,7 @@ function save(){if(CL.sid){pushCloud();return}try{localStorage.setItem(KEY,JSON.
 
 /* example data: seeded generator with a slow Station 3 */
 function example(){
-  const s=blank();s.example=true;s.round=4;s.entryRound=4;
+  const s=blank();s.example=true;s.round=3;s.entryRound=3;
   let seed=7;const rnd=()=>((seed=(seed*16807)%2147483647)/2147483647);
   const sim=(mode,T,times,pDef,swarm)=>{
     // tiny event sim: stations with queues; push unlimited, pull cap 1
@@ -219,10 +218,9 @@ function example(){
     const tm=base[fi];
     cell(s,fi,0).solo=Math.round(tm.reduce((a,b)=>a+b,0)+4);
     cell(s,fi,1).planes=sim("push",240,tm,0);
-    cell(s,fi,2).planes=sim("push",240,tm.map((x,i)=>i===0?x*.8:x*.95),0);
-    cell(s,fi,1).audit=1+(fi%2);cell(s,fi,2).audit=fi%2;
-    cell(s,fi,3).planes=sim("push",240,tm.map(x=>x*.95),.22);
-    cell(s,fi,4).planes=sim("pull",240,tm.map(x=>x*.95),.18);
+    cell(s,fi,1).audit=1+(fi%2);
+    cell(s,fi,2).planes=sim("push",240,tm.map((x,i)=>i===0?x*.8:x*.95),.22);
+    cell(s,fi,3).planes=sim("pull",240,tm.map(x=>x*.95),.18);
   });
   return s;
 }
@@ -233,7 +231,7 @@ const esc=v=>String(v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",
 const mmss=sec=>{if(sec==null||!isFinite(sec))return"–";sec=Math.max(0,Math.round(sec));return Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0")};
 const secs=v=>{if(v==null)return"–";return Math.round(v)+" s"};
 function parseT(v){v=String(v||"").trim();if(!v||v==="-")return null;let m=v.match(/^(\d+)[:.,'](\d{1,2})$/);if(m)return(+m[1])*60+(+m[2]);m=v.match(/^(\d+)$/);if(m){const x=+m[1];return x>=100?Math.floor(x/100)*60+x%100:x}return NaN}
-const kanban=()=>S.vocab==="on"||(S.vocab==="auto"&&S.round>=4);
+const kanban=()=>S.vocab==="on"||(S.vocab==="auto"&&S.round>=3);
 const dur=r=>S.durations[r]||240;
 const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
 
@@ -246,13 +244,13 @@ function metrics(fi,r){
   const req=p=>p.x?S.expediteAt:0;
   const cyc=done.map(p=>p.d-p.s);
   let delivered=done.length,auditCut=0;
-  if((r===1||r===2)&&c.audit!=null&&delivered){auditCut=Math.round(delivered*Math.min(5,c.audit)/5);}
+  if(r===1&&c.audit!=null&&delivered){auditCut=Math.round(delivered*Math.min(5,c.audit)/5);}
   // avg WIP over time
   let area=0;for(let t=0;t<D;t+=1){area+=ps.filter(p=>p.s<=t&&!(p.d!=null&&p.d<=t)).length}
   const avgWip=area/D, thr=delivered/D;
   const ex=done.find(p=>p.x);
   const avgCyc=avg(cyc);
-  return{started:ps.length,delivered,accepted:delivered-auditCut,auditCut,wip:open.length,
+  return{started:ps.length,built:delivered+open.filter(p=>(+p.r||0)>0).length,delivered,accepted:delivered-auditCut,auditCut,wip:open.length,
     cycle:avgCyc,last5:avg(cyc.slice(-5)),age:open.length?Math.max(...open.map(p=>D-p.s)):null,
     lead:avg(done.filter(p=>!p.x).map(p=>p.d-req(p))),wait:avg(done.map(p=>p.s-req(p))),
     rejects:ps.reduce((a,p)=>a+(+p.r||0),0),flow:(solo&&avgCyc)?solo/avgCyc*100:null,
@@ -295,8 +293,8 @@ function bars(r){
 
 /* ---------- views ---------- */
 function labels(){return kanban()?
- {acc:"Throughput",wip:"WIP",cyc:"Cycle time",l5:"Cycle time, last 5",age:"WIP age",lead:"Lead time",rej:"Rejects",flow:"Flow efficiency",little:"Little's Law: avg WIP ÷ throughput"}:
- {acc:"Delivered",wip:"Still on the floor",cyc:"Average build time",l5:"Latest build times",age:"Oldest plane on the floor",lead:"Customer wait",rej:"Sent back"}}
+ {built:"Built (before inspection)",acc:"Throughput",wip:"WIP",cyc:"Cycle time",l5:"Cycle time, last 5",age:"WIP age",lead:"Lead time",rej:"Rejects",flow:"Flow efficiency",little:"Little's Law: avg WIP ÷ throughput"}:
+ {built:"Built",acc:"Delivered",wip:"Still on the floor",cyc:"Average build time",l5:"Latest build times",age:"Oldest plane on the floor",lead:"Customer wait",rej:"Sent back"}}
 function exampleBanner(){if(CL.sid)return liveBanner();return S.example?`<div class="banner"><span><span class="pill warm">Example data</span> These numbers are invented so you can see the dashboard working.</span><button class="btn" type="button" data-act="clear">Clear and start a session</button></div>`:""}
 function roundHead(r){const R=ROUNDS[r];return`<div class="roundhead"><h2>Round ${r}</h2><span class="rname">${esc(R.name)}</span><span class="muted">“${esc(R.slogan)}”</span>${kanban()?'<span class="pill">Kanban words on</span>':''}</div>`}
 
@@ -305,10 +303,10 @@ function vScoreboard(){
   if(r===0){return exampleBanner()+roundHead(0)+`<div class="panel"><h3>Solo flight times</h3><p class="note">One plane through all four stations with nothing else going on. Enter them on the Time Keeper screen.</p><div class="tablewrap"><table><thead><tr><th>Factory</th><th>Solo flight</th></tr></thead><tbody>${S.factories.map((f,i)=>`<tr><td class="fname">${esc(f)}</td><td>${secs(cell(S,i,0).solo)}</td></tr>`).join("")}</tbody></table></div></div>`}
   const ms=S.factories.map((f,i)=>metrics(i,r));
   const cols=[["acc",m=>`<span class="big">${m.accepted}</span>${m.auditCut?` <span class="note">(−${m.auditCut} audit)</span>`:""}`],["wip",m=>`<span class="big">${m.wip}</span>`],["cyc",m=>secs(m.cycle)],["l5",m=>secs(m.last5)],["age",m=>secs(m.age)],["lead",m=>secs(m.lead)]];
-  if(r>=3)cols.push(["rej",m=>m.rejects]);
+  if(r>=2){cols.unshift(["built",m=>`<span class="big">${m.built}</span>`]);cols.push(["rej",m=>m.rejects])}
   if(K){cols.push(["flow",m=>m.flow==null?"–":Math.round(m.flow)+"%"]);cols.push(["little",m=>m.little==null?"–":`${m.avgWip.toFixed(1)} → ${Math.round(m.little)} s`])}
-  let extra="";if(r===5){extra=`<th>Forecast</th><th>Chairman's jet</th>`}
-  const rows=S.factories.map((f,i)=>{const m=ms[i];return`<tr><td class="fname">${esc(f)}</td>${m.hasData?cols.map(c=>`<td>${c[1](m)}</td>`).join(""):`<td colspan="${cols.length}" class="note" style="text-align:left">Waiting for the Time Keeper</td>`}${r===5?`<td>${m.forecast??"–"}</td><td>${m.expLead==null?"–":secs(m.expLead)}</td>`:""}</tr>`}).join("");
+  let extra="";if(r===4){extra=`<th>Forecast</th><th>Chairman's jet</th>`}
+  const rows=S.factories.map((f,i)=>{const m=ms[i];return`<tr><td class="fname">${esc(f)}</td>${m.hasData?cols.map(c=>`<td>${c[1](m)}</td>`).join(""):`<td colspan="${cols.length}" class="note" style="text-align:left">Waiting for the Time Keeper</td>`}${r===4?`<td>${m.forecast??"–"}</td><td>${m.expLead==null?"–":secs(m.expLead)}</td>`:""}</tr>`}).join("");
   let charts=`<div class="panel"><h3>${K?"Throughput and WIP":"Delivered and still on the floor"}</h3><div class="legend" style="margin:.4rem 0"><span><span class="sw" style="background:var(--band-done)"></span>${L.acc}</span><span><span class="sw" style="background:var(--band-floor)"></span>${L.wip}</span></div>${bars(r)}</div>`;
   if(K){const fi=Math.min(S.selFactory,S.factories.length-1);
     charts+=`<div class="panel"><div class="row" style="justify-content:space-between"><h3>Cumulative flow · ${esc(S.factories[fi])}</h3><div class="chips">${S.factories.map((f,i)=>`<button class="chip" type="button" data-sel="${i}" aria-pressed="${i===fi}">${esc(f)}</button>`).join("")}</div></div>
@@ -326,18 +324,18 @@ function vTimekeeper(){
     <td><input class="num${bs?" bad":""}" id="ps-${i}" data-i="${i}" data-k="s" value="${p.s==null?"":(isNaN(p.s)?esc(p.raw_s||""):mmss(p.s))}" placeholder="m:ss" aria-label="Started"></td>
     <td><input class="num${bd?" bad":""}" id="pd-${i}" data-i="${i}" data-k="d" value="${p.d==null?"":(isNaN(p.d)?esc(p.raw_d||""):mmss(p.d))}" placeholder="${running?"":"m:ss"}" aria-label="Done">${running&&p.d==null?` <button class="btn" type="button" data-stampdone="${i}">Done now</button>`:""}</td>
     <td><input class="n num" id="pr-${i}" data-i="${i}" data-k="r" value="${p.r||""}" placeholder="0" aria-label="Times rejected"></td>
-    ${r===5?`<td><input type="checkbox" id="px-${i}" data-i="${i}" data-k="x" ${p.x?"checked":""} aria-label="Chairman's jet"></td>`:""}
+    ${r===4?`<td><input type="checkbox" id="px-${i}" data-i="${i}" data-k="x" ${p.x?"checked":""} aria-label="Chairman's jet"></td>`:""}
     <td><button class="iconbtn" type="button" data-del="${i}" aria-label="Remove plane ${esc(p.n??"")}">✕</button></td></tr>`};
   const extra=r===0?`<label>Solo flight (m:ss or seconds)<input id="solo" value="${c.solo==null?"":mmss(c.solo)}" placeholder="0:45"></label>`
-   :(r===1||r===2)?`<label>Audit: failed out of 5 checked<input id="audit" type="number" min="0" max="5" value="${c.audit??""}" placeholder="0"></label>`
-   :r===5?`<label>Forecast (accepted planes)<input id="forecast" type="number" min="0" value="${c.forecast??""}" placeholder="12"></label>`:"";
+   :r===1?`<label>Audit (start of Round 2): failed out of 5 checked<input id="audit" type="number" min="0" max="5" value="${c.audit??""}" placeholder="0"></label>`
+   :r===4?`<label>Forecast (accepted planes)<input id="forecast" type="number" min="0" value="${c.forecast??""}" placeholder="12"></label>`:"";
   const tk=CL.role==="tk";
   return exampleBanner()+`<div class="row" style="justify-content:space-between"><h2>Time Keeper${tk?" · "+esc(S.factories[fi]):""}</h2><span class="note">${tk?"Times come from the facilitator's clock.":"Pick your factory, then copy your sheet. Times are from the big clock."}</span></div>
   ${tk&&running&&r>0?stampPanel(c):""}
   <div class="panel" style="display:grid;gap:12px">${tk?`<div class="row"><span class="note">Wrong factory?</span><a class="btn" href="#join">Change</a></div>`:`<div class="chips" role="group" aria-label="Factory">${S.factories.map((f,i)=>`<button class="chip" type="button" data-ef="${i}" aria-pressed="${i===fi}">${esc(f)}</button>`).join("")}</div>`}
   <div class="fields"><label>Round<select id="eround">${ROUNDS.map(R=>`<option value="${R.n}" ${R.n===r?"selected":""}>Round ${R.n} · ${esc(R.name)}</option>`).join("")}</select></label>${extra}</div></div>
   ${r===0?"":`<div class="timecard"><div class="tc-head"><span>Time card · ${esc(S.factories[fi])} · Round ${r}</span><span>${c.planes.length} planes · round ${mmss(D)}</span></div>
-  <div class="tablewrap"><table><thead><tr><th>Plane #</th><th>Started</th><th>Done</th><th>Rejected</th>${r===5?"<th>Jet ★</th>":""}<th></th></tr></thead><tbody>${c.planes.map(prow).join("")||`<tr><td colspan="6" class="note" style="text-align:center">No planes yet. Add a row, paste your sheet below, or press “Started now” during the round.</td></tr>`}</tbody></table></div>
+  <div class="tablewrap"><table><thead><tr><th>Plane #</th><th>Started</th><th>Done</th><th>Rejected</th>${r===4?"<th>Jet ★</th>":""}<th></th></tr></thead><tbody>${c.planes.map(prow).join("")||`<tr><td colspan="6" class="note" style="text-align:center">No planes yet. Add a row, paste your sheet below, or press “Started now” during the round.</td></tr>`}</tbody></table></div>
   <div class="row" style="padding:12px 14px;border-top:2px solid var(--ink)"><button class="btn" type="button" data-act="addrow">Add plane</button>${running?`<button class="btn solid" type="button" data-act="stampstart">Started now (${mmss(elapsed())})</button>`:""}<span class="note">Leave Done empty for planes still on the floor.</span></div></div>
   <div class="panel"><h3>Paste a whole sheet</h3><p class="note">One plane per line: number, started, done, times rejected. Example: <code>7 0:52 2:10 1</code> or <code>8 0:58 -</code></p><textarea id="paste" aria-label="Paste sheet"></textarea><div class="row" style="margin-top:8px"><button class="btn" type="button" data-act="paste">Replace this card with the pasted lines</button></div></div>`}`;
 }
@@ -368,7 +366,7 @@ function vSetup(){
   <div class="row"><button class="btn" type="button" data-act="addfac" ${S.factories.length>=8?"disabled":""}>Add a factory</button><button class="btn" type="button" data-act="delfac" ${S.factories.length<=1?"disabled":""}>Remove the last factory</button></div></div>
   <div class="panel" style="display:grid;gap:12px"><h3>Round length</h3><div class="fields">${ROUNDS.map(R=>`<label>Round ${R.n}<input id="dur-${R.n}" data-dur="${R.n}" value="${mmss(dur(R.n))}"></label>`).join("")}</div>
   <div class="fields"><label>Orders in the book<input id="orders" type="number" min="10" value="${S.orders}"></label><label>Chairman's jet arrives at<input id="expAt" value="${mmss(S.expediteAt)}"></label>
-  <label>Kanban words<select id="vocab"><option value="auto" ${S.vocab==="auto"?"selected":""}>From Round 4 (the reveal)</option><option value="on" ${S.vocab==="on"?"selected":""}>Always</option><option value="off" ${S.vocab==="off"?"selected":""}>Never</option></select></label></div></div>
+  <label>Kanban words<select id="vocab"><option value="auto" ${S.vocab==="auto"?"selected":""}>From Round 3 (the reveal)</option><option value="on" ${S.vocab==="on"?"selected":""}>Always</option><option value="off" ${S.vocab==="off"?"selected":""}>Never</option></select></label></div></div>
   <div class="panel" style="display:grid;gap:12px"><h3>Session data</h3><p class="note">${CL.sid?"This is a live session: data is stored online and shared with the Time Keepers' phones. Clearing it here clears it for everyone.":"Data is kept in this browser only. Copy it out to keep a record or move it to another computer."}</p>
   <div class="row"><button class="btn" type="button" data-act="copy">Copy session data</button>${CL.sid?"":`<button class="btn" type="button" data-act="loadex">Load example data</button>`}${confirmClear?`<button class="btn solid" type="button" data-act="clearyes">Yes, clear everything</button><button class="btn" type="button" data-act="clearno">Keep it</button>`:`<button class="btn" type="button" data-act="clear">Clear all data</button>`}</div>
   <textarea id="importBox" placeholder="Paste session data here to load it" aria-label="Session data to import"></textarea><div class="row"><button class="btn" type="button" data-act="import">Load pasted data</button><span class="note" id="msg" role="status"></span></div></div>`;
@@ -471,7 +469,7 @@ function stampPanel(c){
   const floor=c.planes.map((p,i)=>[p,i]).filter(([p])=>p.s!=null&&p.d==null);
   return`<div class="panel" style="display:grid;gap:12px"><button class="btn solid bigbtn" type="button" data-act="stampstart">Started now (${mmss(elapsed())})</button>
   ${floor.length?`<div><h3>Done now</h3><div class="floorlist">${floor.map(([p,i])=>`<button class="btn" type="button" data-stampdone="${i}">Plane ${esc(p.n??"")} done</button>`).join("")}</div></div>`:`<p class="note">Tap “Started now” when Station 1 calls out a new plane.</p>`}
-  ${S.entryRound>=3&&c.planes.length?`<div><h3>Rejected by the Inspector</h3><div class="floorlist">${c.planes.map((p,i)=>`<button class="btn" type="button" data-cloud="reject" data-i2="${i}">Plane ${esc(p.n??"")} ✕${p.r?" ("+p.r+")":""}</button>`).join("")}</div></div>`:""}</div>`;
+  ${S.entryRound>=2&&c.planes.length?`<div><h3>Rejected by the Inspector</h3><div class="floorlist">${c.planes.map((p,i)=>`<button class="btn" type="button" data-cloud="reject" data-i2="${i}">Plane ${esc(p.n??"")} ✕${p.r?" ("+p.r+")":""}</button>`).join("")}</div></div>`:""}</div>`;
 }
 
 /* join flow (phones) */
@@ -500,13 +498,13 @@ function vSessions(){
    :`<div class="tablewrap"><table><thead><tr><th>Compare</th><th>Date</th><th>Name</th><th>Place</th><th>Code</th><th>Status</th><th></th></tr></thead><tbody>${CL.sessions.map(x=>`<tr><td><input type="checkbox" data-hist="${esc(x.sid)}" ${CL.hist[x.sid]?"checked":""} aria-label="Compare ${esc(x.name||"")}"></td><td>${esc(new Date(x.createdAt||0).toISOString().slice(0,10))}</td><td>${esc(x.name||"")}</td><td>${esc(x.place||"")}</td><td class="num">${esc(x.code||"")}</td><td>${esc(x.status||"")}</td>
      <td><div class="row" style="flex-wrap:nowrap">${x.sid===CL.sid?`<span class="note">open</span>`:`<button class="btn" type="button" data-cloud="open" data-sid="${esc(x.sid)}">Open</button>`}<button class="btn" type="button" data-cloud="exjson" data-sid="${esc(x.sid)}">JSON</button><button class="btn" type="button" data-cloud="excsv" data-sid="${esc(x.sid)}">CSV</button></div></td></tr>`).join("")}</tbody></table></div>
      <div class="row" style="margin-top:8px"><button class="btn" type="button" data-cloud="hist">Compare the ticked sessions</button><button class="btn" type="button" data-cloud="refresh">Refresh</button></div>`;
-  const hist=CL.histRows?`<div class="panel tablewrap"><h3>Round 1 (push) vs Round 4 (pull), per factory</h3><table><thead><tr><th>Session</th><th>Factory</th><th>Accepted R1 → R4</th><th>WIP at STOP R1 → R4</th><th>Avg cycle time R1 → R4</th></tr></thead><tbody>${CL.histRows.map(h=>`<tr><td>${esc(h.session)}</td><td>${esc(h.factory)}</td><td>${h.a1} → ${h.a4}</td><td>${h.w1} → ${h.w4}</td><td>${h.c1} → ${h.c4}</td></tr>`).join("")||`<tr><td colspan="5" class="note">No data in Rounds 1 or 4.</td></tr>`}</tbody></table></div>`:"";
+  const hist=CL.histRows?`<div class="panel tablewrap"><h3>Round 1 (push) vs Round 3 (pull), per factory</h3><table><thead><tr><th>Session</th><th>Factory</th><th>Accepted R1 → R3</th><th>WIP at STOP R1 → R3</th><th>Avg cycle time R1 → R3</th></tr></thead><tbody>${CL.histRows.map(h=>`<tr><td>${esc(h.session)}</td><td>${esc(h.factory)}</td><td>${h.a1} → ${h.a4}</td><td>${h.w1} → ${h.w4}</td><td>${h.c1} → ${h.c4}</td></tr>`).join("")||`<tr><td colspan="5" class="note">No data in Rounds 1 or 3.</td></tr>`}</tbody></table></div>`:"";
   return`<div class="row" style="justify-content:space-between"><h2>Live sessions</h2><span class="note">Signed in as ${esc(CL.user.email||"")} · <button class="btn" type="button" data-cloud="signout">Sign out</button></span></div>${e}${cur}<div class="panel"><h3>All sessions</h3>${list}</div>${hist}`;
 }
 function drawJoinScreen(){const j=$("#joinScreen");if(!CL.showJoin||!CL.code){j.hidden=true;return}
   j.innerHTML=`<div style="display:grid;gap:16px;justify-items:center"><div class="sub" style="font-family:var(--font-script);font-size:2rem;color:var(--mustard)">Time Keepers, clock in</div><div class="qr">${CLOUD.qrSvg(joinURL(CL.code))}</div><div>${esc(joinURL(CL.code).replace(/#join=.*/,""))}</div><div class="joincode">${esc(CL.code)}</div><button class="btn" type="button" data-cloud="hidejoin">Back to the dashboard</button></div>`;j.hidden=false}
 function download(name,text,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
-function stateFrom(meta,cells){const s=Object.assign(blank(),{factories:meta.factories||[],durations:meta.durations||blank().durations,orders:meta.orders||40,expediteAt:meta.expediteAt??120,vocab:meta.vocab||"auto",round:4});cells.forEach(c=>{const[f,r]=c.key.split("_");s.data[f+"|"+r]=cellIn(c.data)});return s}
+function stateFrom(meta,cells){const s=Object.assign(blank(),{factories:meta.factories||[],durations:meta.durations||blank().durations,orders:meta.orders||40,expediteAt:meta.expediteAt??120,vocab:meta.vocab||"auto",round:3});cells.forEach(c=>{const[f,r]=c.key.split("_");s.data[f+"|"+r]=cellIn(c.data)});return s}
 async function exportSession(sid,kind){
   const{meta,cells}=await CLOUD.loadSession(sid);const base=(meta.name||"session").replace(/[^\w-]+/g,"-")+"-"+new Date(meta.createdAt||0).toISOString().slice(0,10);
   if(kind==="json"){download(base+".json",JSON.stringify({meta,cells},null,2),"application/json");return}
@@ -519,7 +517,7 @@ async function exportSession(sid,kind){
 async function compareSessions(){
   const ids=Object.keys(CL.hist).filter(k=>CL.hist[k]);const out=[];const keep=S;
   try{for(const sid of ids){const{meta,cells}=await CLOUD.loadSession(sid);S=stateFrom(meta,cells);
-    S.factories.forEach((fn,fi)=>{const a=metrics(fi,1),b=metrics(fi,4);if(!a.hasData&&!b.hasData)return;
+    S.factories.forEach((fn,fi)=>{const a=metrics(fi,1),b=metrics(fi,3);if(!a.hasData&&!b.hasData)return;
       out.push({session:(meta.name||"")+" · "+new Date(meta.createdAt||0).toISOString().slice(0,10),factory:fn,a1:a.hasData?a.accepted:"–",a4:b.hasData?b.accepted:"–",w1:a.hasData?a.wip:"–",w4:b.hasData?b.wip:"–",c1:a.hasData?secs(a.cycle):"–",c4:b.hasData?secs(b.cycle):"–"})})}}
   finally{S=keep}
   CL.histRows=out;render();
@@ -625,7 +623,7 @@ document.addEventListener("change",e=>{
   if(t.id==="eround"){S.entryRound=+t.value;save();render();return}
   if(t.id==="solo"){const v=parseT(t.value);cell(S,S.entryFactory,0).solo=isNaN(v)?null:v;S.example=false;save();render(true);return}
   if(t.id==="audit"){cell(S,S.entryFactory,S.entryRound).audit=t.value===""?null:Math.max(0,Math.min(5,+t.value));save();render(true);return}
-  if(t.id==="forecast"){cell(S,S.entryFactory,5).forecast=t.value===""?null:+t.value;save();render(true);return}
+  if(t.id==="forecast"){cell(S,S.entryFactory,4).forecast=t.value===""?null:+t.value;save();render(true);return}
   if(t.id==="cmpA"){S.cmpA=+t.value;save();render();return}
   if(t.id==="cmpB"){S.cmpB=+t.value;save();render();return}
   if(d.fac!=null){S.factories[+d.fac]=t.value.trim()||("Factory "+(+d.fac+1));save();drawHeader();return}
