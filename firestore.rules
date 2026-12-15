@@ -30,7 +30,7 @@ service cloud.firestore {
       // A Time Keeper claims one factory for this device.
       match /keepers/{uid} {
         allow read: if isFacilitator() || (signedIn() && request.auth.uid == uid);
-      allow delete: if isFacilitator();
+        allow delete: if isFacilitator();
         allow create, update: if isFacilitator()
           || (signedIn() && request.auth.uid == uid && isLive(sid)
               && request.resource.data.f is int && request.resource.data.f >= 0

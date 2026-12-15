@@ -445,6 +445,7 @@ function cloudBoot(){
     if(!CL.booted&&u){CL.booted=true;
       if(saved&&saved.sid&&saved.role==="fac"&&!u.isAnonymous)openSession(saved.sid,"fac");
       else if(saved&&saved.sid&&saved.role==="tk"&&saved.f!=null&&!location.hash.startsWith("#join")){phoneMode(true);openSession(saved.sid,"tk",saved.f).then(()=>{if(view!=="timekeeper"){location.hash="timekeeper"}})}}
+    if(u&&!u.isAnonymous&&CL.sessions==null)refreshSessions();
     if(view==="sessions"||view==="join")render();else drawHeader()});
 }
 function joinURL(code){return location.origin+location.pathname+"#join="+code}
